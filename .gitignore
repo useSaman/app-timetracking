@@ -1,0 +1,10 @@
+node_modules/
+# Signing keys and your own repository settings never go into the repository.
+*.pem
+*.key
+.env
+.DS_Store
+data/
+repository.config.json
+repository.json
+releases/

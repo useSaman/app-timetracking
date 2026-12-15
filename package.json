@@ -1,0 +1,19 @@
+{
+  "name": "work-app-timetracking",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Time tracking for work: an app with its own server (HTTP runtime), pages, events and an import endpoint.",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test",
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}

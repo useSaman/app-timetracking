@@ -1,0 +1,10 @@
+{
+  "id": "eversit-timetracking",
+  "name": "EversIT time tracking",
+  "description": "Repository of the time tracking app. Copy this file to repository.config.json and put your own public key in.",
+  "maintainer": { "name": "EversIT", "contact": "security@example.com" },
+  "keys": [
+    { "id": "timetracking-1", "alg": "ed25519", "publicKey": "<the 32 raw bytes of your public key, base64>", "status": "active" }
+  ],
+  "revoked": []
+}

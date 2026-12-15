@@ -1,0 +1,169 @@
+// The server of the time tracking app. work calls it; nobody else may (every request is signed).
+//
+//   /work/installed   work hands over the signing secret (once, when an administrator connects the app)
+//   /work/events      issue events, kept so reports can show titles
+//   /ui/*             what the pages ask through bridge.app(...): entries, the timesheet, the report
+//   /hooks/import     an outside service posts time entries (signed with IMPORT_SECRET)
+import { createServer } from 'node:http';
+import { Store } from './store.mjs';
+import { verifyImport, verifyWork } from './signature.mjs';
+
+const MAX_BODY = 1024 * 1024;
+const KEY = /^[A-Z][A-Z0-9]{0,9}-\d{1,9}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const today = () => new Date().toISOString().slice(0, 10);
+
+const json = (res, status, body) => {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+};
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(Object.assign(new Error('too large'), { status: 413 }));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+/** `{issue, minutes, note, date}` as the pages send it, or an error text. */
+export function checkEntry(b) {
+  if (!b || typeof b !== 'object') return { error: 'a body is needed' };
+  if (typeof b.issue !== 'string' || !KEY.test(b.issue)) return { error: 'issue must be a key like WORK-12' };
+  if (!Number.isInteger(b.minutes) || b.minutes < 1 || b.minutes > 24 * 60) return { error: 'minutes must be 1 to 1440' };
+  const note = b.note == null ? '' : b.note;
+  if (typeof note !== 'string' || note.length > 500) return { error: 'note is at most 500 characters' };
+  const date = b.date ?? today();
+  if (typeof date !== 'string' || !DATE.test(date) || Number.isNaN(Date.parse(date))) return { error: 'date must be YYYY-MM-DD' };
+  return { value: { issue: b.issue, minutes: b.minutes, note, date } };
+}
+
+const total = (list) => list.reduce((n, e) => n + e.minutes, 0);
+
+export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, workUrl = process.env.WORK_URL } = {}) {
+  const store = new Store(dataDir);
+
+  // ---- what work asks --------------------------------------------------------------------------------
+
+  function installed(headers, raw) {
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return [400, { error: 'invalid json' }];
+    }
+    if (typeof body.secret !== 'string' || body.secret.length < 32 || typeof body.installation !== 'string') {
+      return [400, { error: 'invalid installed call' }];
+    }
+    if (workUrl && body.workUrl !== workUrl) return [403, { error: 'this is not the work instance this server serves' }];
+    const have = store.install;
+    // The call is signed with the secret it carries. The first one is trusted (set WORK_URL to limit it to
+    // your instance); after that only the same installation, or a call signed with the secret we hold.
+    if (!verifyWork(body.secret, headers, raw)) return [401, { error: 'bad signature' }];
+    if (have && have.installation !== body.installation && !verifyWork(have.secret, headers, raw)) {
+      return [403, { error: 'already connected to another installation' }];
+    }
+    store.setInstall({ installation: body.installation, secret: body.secret, workUrl: body.workUrl });
+    return [200, { ok: true }];
+  }
+
+  function events(env) {
+    if (env.issue) store.rememberIssue(env.issue);
+    return [200, { ok: true }];
+  }
+
+  /** What the pages ask: `env` is `{method, query, body, user}` as work signed it. */
+  function ui(path, env) {
+    const { method, query = {}, body, user } = env;
+    if (!user?.id) return [400, { error: 'no user' }];
+    if (path === '/entries' && method === 'GET') {
+      if (typeof query.issue !== 'string' || !KEY.test(query.issue)) return [400, { error: 'issue is needed' }];
+      const entries = store.entries((e) => e.issue === query.issue);
+      return [200, { entries, total: total(entries), mine: total(entries.filter((e) => e.user.id === user.id)) }];
+    }
+    if (path === '/entries' && method === 'POST') {
+      const r = checkEntry(body);
+      if (r.error) return [400, { error: r.error }];
+      return [201, { entry: store.add({ ...r.value, user }) }];
+    }
+    const del = path.match(/^\/entries\/([0-9a-f-]{36})$/);
+    if (del && method === 'DELETE') return store.remove(del[1], user.id) ? [200, { ok: true }] : [404, { error: 'not found' }];
+    if (path === '/sheet' && method === 'GET') {
+      const from = DATE.test(query.from ?? '') ? query.from : '0000-01-01';
+      const to = DATE.test(query.to ?? '') ? query.to : '9999-12-31';
+      const entries = store.entries((e) => e.user.id === user.id && e.date >= from && e.date <= to);
+      return [200, { entries: entries.map((e) => ({ ...e, title: store.data.issues[e.issue]?.title ?? null })), total: total(entries) }];
+    }
+    if (path === '/report' && method === 'GET') {
+      if (typeof query.project !== 'string' || !/^[A-Z][A-Z0-9]{0,9}$/.test(query.project)) return [400, { error: 'project is needed' }];
+      const entries = store.entries((e) => e.issue.startsWith(`${query.project}-`));
+      const people = {};
+      const issues = {};
+      for (const e of entries) {
+        people[e.user.name] = (people[e.user.name] ?? 0) + e.minutes;
+        issues[e.issue] ??= { key: e.issue, title: store.data.issues[e.issue]?.title ?? null, minutes: 0 };
+        issues[e.issue].minutes += e.minutes;
+      }
+      return [200, { total: total(entries), people, issues: Object.values(issues).sort((a, b) => b.minutes - a.minutes) }];
+    }
+    return [404, { error: 'not found' }];
+  }
+
+  // ---- an outside service ------------------------------------------------------------------------------
+
+  /** `{issue, user, minutes, note, date}` from another system. The sender signs the body with IMPORT_SECRET. */
+  function importHook(env) {
+    const given = env.headers?.['x-webhook-signature'];
+    if (!verifyImport(importSecret, given, env.body)) return [401, { error: 'bad signature' }];
+    let b;
+    try {
+      b = JSON.parse(env.body);
+    } catch {
+      return [400, { error: 'invalid json' }];
+    }
+    const r = checkEntry(b);
+    if (r.error) return [400, { error: r.error }];
+    if (typeof b.user !== 'string' || !b.user || b.user.length > 100) return [400, { error: 'user is needed' }];
+    store.add({ ...r.value, user: { id: `import:${b.user}`, displayName: b.user } });
+    return [200, { ok: true }];
+  }
+
+  // ---- the server ----------------------------------------------------------------------------------------
+
+  const server = createServer(async (req, res) => {
+    try {
+      if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+      const raw = await readBody(req);
+      const text = raw.toString('utf8');
+      const url = new URL(req.url, 'http://x');
+      const install = store.install;
+      if (url.pathname === '/work/installed') return json(res, ...installed(req.headers, text));
+      // Everything else must be signed by work, for the installation we were connected to.
+      if (!install || req.headers['x-work-install'] !== install.installation || !verifyWork(install.secret, req.headers, text)) {
+        return json(res, 401, { error: 'bad signature' });
+      }
+      let env;
+      try {
+        env = JSON.parse(text);
+      } catch {
+        return json(res, 400, { error: 'invalid json' });
+      }
+      if (url.pathname === '/work/events') return json(res, ...events(env));
+      if (url.pathname === '/hooks/import' && env.event === 'hook') return json(res, ...importHook(env));
+      if (url.pathname.startsWith('/ui/') && env.event === 'call') return json(res, ...ui(url.pathname.slice(3), env));
+      return json(res, 404, { error: 'not found' });
+    } catch (e) {
+      return json(res, e.status ?? 500, { error: e.status ? e.message : 'server error' });
+    }
+  });
+
+  return { server, store };
+}

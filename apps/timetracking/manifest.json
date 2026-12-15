@@ -1,0 +1,51 @@
+{
+  "$schema": "https://eversit.github.io/work-extension-sdk/schemas/manifest.schema.json",
+  "schemaVersion": 1,
+  "id": "com.eversit.timetracking",
+  "name": "Time tracking",
+  "version": "0.1.0",
+  "description": {
+    "en": "Book time on issues, see your timesheet and a report per project. Runs on its own server.",
+    "de": "Zeit auf Vorgänge buchen, das eigene Zeitblatt und einen Bericht je Projekt sehen. Läuft auf einem eigenen Server."
+  },
+  "author": { "name": "EversIT" },
+  "license": "MIT",
+  "icon": "icon.svg",
+  "categories": ["time-tracking", "reporting"],
+  "compatibility": { "work": ">=0.1.0" },
+  "runtime": {
+    "type": "http",
+    "http": {
+      "baseUrl": "{{settings.url}}",
+      "uiPathPrefix": "/ui",
+      "eventsPath": "/work/events",
+      "lifecycle": { "installed": "/work/installed" }
+    }
+  },
+  "settings": [
+    {
+      "key": "url",
+      "label": { "en": "Address of the time tracking server", "de": "Adresse des Zeiterfassungs-Servers" },
+      "type": "url",
+      "required": true,
+      "help": { "en": "Where the server of this app runs, for example https://time.example.com", "de": "Wo der Server dieser App läuft, zum Beispiel https://time.example.com" }
+    }
+  ],
+  "scopes": [
+    { "scope": "ui:contribute", "reason": { "en": "Adds a panel and a button to issues, a timesheet and a project report.", "de": "Fügt Vorgängen ein Panel und einen Button hinzu, dazu ein Zeitblatt und einen Projektbericht." } },
+    { "scope": "read:issue", "reason": { "en": "Knows the key and title of the issue you book time on.", "de": "Kennt Schlüssel und Titel des Vorgangs, auf den du Zeit buchst." } },
+    { "scope": "read:comment", "reason": { "en": "Needed together with writing a comment.", "de": "Wird zusammen mit dem Schreiben eines Kommentars gebraucht." } },
+    { "scope": "write:comment", "reason": { "en": "Writes a comment on the issue when you ask for it with a booking.", "de": "Schreibt einen Kommentar am Vorgang, wenn du es bei einer Buchung willst." } },
+    { "scope": "events:receive", "reason": { "en": "Learns the titles of new and changed issues for the report.", "de": "Erfährt die Titel neuer und geänderter Vorgänge für den Bericht." } },
+    { "scope": "network:inbound", "reason": { "en": "Takes time entries from another system at /hooks/import (signed by that system).", "de": "Nimmt Zeitbuchungen eines anderen Systems unter /hooks/import an (vom anderen System signiert)." } }
+  ],
+  "contributes": {
+    "issuePanels": [{ "id": "time", "title": { "en": "Time", "de": "Zeit" }, "icon": "icon.svg", "entry": "ui/panel.html", "height": 260 }],
+    "issueActions": [{ "id": "log", "title": { "en": "Log time", "de": "Zeit buchen" }, "entry": "ui/log.html" }],
+    "projectPages": [{ "id": "report", "title": { "en": "Time report", "de": "Zeitbericht" }, "icon": "icon.svg", "entry": "ui/report.html" }],
+    "userPages": [{ "id": "sheet", "title": { "en": "My time", "de": "Meine Zeit" }, "icon": "icon.svg", "entry": "ui/sheet.html" }],
+    "events": ["issue.created", "issue.updated"],
+    "endpoints": [{ "name": "import", "path": "/hooks/import" }]
+  },
+  "dataOnUninstall": "keep"
+}
