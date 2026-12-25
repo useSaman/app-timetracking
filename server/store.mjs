@@ -12,6 +12,7 @@ export class Store {
     this.data = existsSync(this.file)
       ? JSON.parse(readFileSync(this.file, 'utf8'))
       : { install: null, entries: [], issues: {} };
+    this.data.estimates ??= {};
   }
 
   save() {
@@ -35,10 +36,12 @@ export class Store {
     this.save();
   }
 
-  add({ issue, minutes, note, date, user }) {
+  add({ issue, issueId, workspaceId, minutes, note, date, user }) {
     const entry = {
       id: randomUUID(),
       issue,
+      issueId,
+      workspaceId,
       minutes,
       note,
       date,
@@ -50,13 +53,31 @@ export class Store {
     return entry;
   }
 
-  /** Removes an entry of this person; false if there is none (or it is somebody else's). */
-  remove(id, userId) {
-    const i = this.data.entries.findIndex((e) => e.id === id && e.user.id === userId);
-    if (i < 0) return false;
-    this.data.entries.splice(i, 1);
+  remove(id) {
+    this.data.entries = this.data.entries.filter((e) => e.id !== id);
     this.save();
-    return true;
+  }
+
+  /** `{original, remaining}` in minutes, each possibly null. */
+  estimate(issueId) {
+    return this.data.estimates[issueId] ?? { original: null, remaining: null };
+  }
+
+  setEstimate(issueId, estimate) {
+    this.data.estimates[issueId] = estimate;
+    this.save();
+  }
+
+  /** Work was booked: what remains shrinks by it, unless the person said what is left. */
+  spend(issueId, minutes, remaining) {
+    const e = this.estimate(issueId);
+    if (remaining !== null) this.setEstimate(issueId, { ...e, remaining });
+    else if (e.remaining !== null) this.setEstimate(issueId, { ...e, remaining: Math.max(e.remaining - minutes, 0) });
+  }
+
+  giveBack(issueId, minutes) {
+    const e = this.estimate(issueId);
+    if (e.remaining !== null) this.setEstimate(issueId, { ...e, remaining: e.remaining + minutes });
   }
 
   entries(filter) {

@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createApp } from '../server/app.mjs';
 import { sign, verifyImport } from '../server/signature.mjs';
+import { Store } from '../server/store.mjs';
+import { importSaman } from '../scripts/import-saman.mjs';
 
 // Keys are made for each run; nothing secret is written down here.
 const secret = randomBytes(32).toString('hex');
@@ -69,40 +71,94 @@ describe('connecting', () => {
   });
 });
 
+const board = { id: randomUUID(), key: 'WORK' };
+const issue = (n, id = randomUUID()) => ({ id, key: `WORK-${n}` });
+const at = (i, can = { write: true, admin: false }) => ({ context: { issue: i, workspace: board, can } });
+const one = issue(1);
+const two = issue(2);
+const admin = { write: true, admin: true };
+const reader = { write: false, admin: false };
+
 describe('time entries', () => {
   it('books, lists and totals per issue', async () => {
-    const a = await call('/entries', 'POST', ada, { body: { issue: 'WORK-1', minutes: 90, note: 'design' } });
+    const a = await call('/entries', 'POST', ada, { ...at(one), body: { minutes: 90, note: 'design' } });
     assert.equal(a.status, 201);
     assert.equal(a.body.entry.user.name, 'Ada');
-    await call('/entries', 'POST', bob, { body: { issue: 'WORK-1', minutes: 30 } });
-    const list = await call('/entries', 'GET', ada, { query: { issue: 'WORK-1' } });
+    await call('/entries', 'POST', bob, { ...at(one), body: { minutes: 30 } });
+    const list = await call('/entries', 'GET', ada, at(one));
     assert.equal(list.body.total, 120);
     assert.equal(list.body.mine, 90);
     assert.equal(list.body.entries.length, 2);
   });
 
+  it('decides access by what saman checked, never by what the page says', async () => {
+    for (const [path, method] of [['/entries', 'GET'], ['/entries', 'POST'], ['/estimate', 'PUT'], ['/report', 'GET']]) {
+      const r = await call(path, method, bob, { query: { issue: one.key, project: 'WORK' }, body: { issue: one.key, minutes: 5 } });
+      assert.equal(r.status, 403, `${method} ${path}`);
+    }
+    // The page names another issue: the booking still goes where saman says the page is.
+    const r = await call('/entries', 'POST', bob, { ...at(two), body: { issue: one.key, minutes: 5 } });
+    assert.equal(r.body.entry.issue, two.key);
+    assert.equal((await call('/entries', 'GET', ada, at(one))).body.total, 120);
+  });
+
+  it('lets a reader look and nothing else', async () => {
+    assert.equal((await call('/entries', 'GET', bob, at(one, reader))).status, 200);
+    assert.equal((await call('/entries', 'POST', bob, { ...at(one, reader), body: { minutes: 5 } })).status, 403);
+    assert.equal((await call('/estimate', 'PUT', bob, { ...at(one, reader), body: { original: 5 } })).status, 403);
+  });
+
   it('refuses what is not a booking', async () => {
-    for (const body of [null, {}, { issue: 'work-1', minutes: 5 }, { issue: 'WORK-1', minutes: 0 }, { issue: 'WORK-1', minutes: 1.5 }, { issue: 'WORK-1', minutes: 5000 }, { issue: 'WORK-1', minutes: 5, note: 'x'.repeat(501) }, { issue: 'WORK-1', minutes: 5, date: '2026-13-45' }]) {
-      assert.equal((await call('/entries', 'POST', ada, { body })).status, 400, JSON.stringify(body));
+    for (const body of [null, {}, { minutes: 0 }, { minutes: 1.5 }, { minutes: 10_081 }, { minutes: 5, note: 'x'.repeat(1001) }, { minutes: 5, date: '2026-13-45' }, { minutes: 5, remaining: -1 }]) {
+      assert.equal((await call('/entries', 'POST', ada, { ...at(one), body })).status, 400, JSON.stringify(body));
     }
   });
 
-  it('lets a person delete only their own bookings', async () => {
-    const mine = (await call('/entries', 'POST', ada, { body: { issue: 'WORK-2', minutes: 10 } })).body.entry;
-    assert.equal((await call(`/entries/${mine.id}`, 'DELETE', bob)).status, 404);
-    assert.equal((await call(`/entries/${mine.id}`, 'DELETE', ada)).status, 200);
-    assert.equal((await call(`/entries/${mine.id}`, 'DELETE', ada)).status, 404);
+  it('keeps an estimate: work shrinks what remains, deleting gives it back', async () => {
+    const i = issue(3);
+    await call('/estimate', 'PUT', ada, { ...at(i), body: { original: 480, remaining: 480 } });
+    const a = await call('/entries', 'POST', ada, { ...at(i), body: { minutes: 60 } });
+    assert.deepEqual(a.body.estimate, { original: 480, remaining: 420 });
+    const b = await call('/entries', 'POST', ada, { ...at(i), body: { minutes: 60, remaining: 100 } });
+    assert.equal(b.body.estimate.remaining, 100);
+    const c = await call(`/entries/${a.body.entry.id}`, 'DELETE', ada, at(i));
+    assert.equal(c.body.estimate.remaining, 160);
+    assert.equal((await call('/estimate', 'PUT', ada, { ...at(i), body: { original: 600_001 } })).status, 400);
   });
 
-  it('shows my timesheet and a report per project with titles from events', async () => {
-    assert.equal((await work('/work/events', { event: 'issue.created', issue: { id: 'i1', key: 'WORK-1', title: 'Design the thing' } })).status, 200);
+  it('lets a person delete their own bookings, and an administrator anybody’s', async () => {
+    const mine = (await call('/entries', 'POST', ada, { ...at(two), body: { minutes: 10 } })).body.entry;
+    assert.equal((await call(`/entries/${mine.id}`, 'DELETE', bob, at(two))).status, 404);
+    // Not from the page of another issue either.
+    assert.equal((await call(`/entries/${mine.id}`, 'DELETE', ada, at(one))).status, 404);
+    assert.equal((await call(`/entries/${mine.id}`, 'DELETE', bob, at(two, admin))).status, 200);
+  });
+
+  it('shows my timesheet, and the report only to administrators', async () => {
+    assert.equal((await work('/work/events', { event: 'issue.created', issue: { id: one.id, key: one.key, title: 'Design the thing' } })).status, 200);
     const sheet = await call('/sheet', 'GET', ada);
-    assert.equal(sheet.body.total, 90);
-    assert.equal(sheet.body.entries[0].title, 'Design the thing');
-    const report = await call('/report', 'GET', ada, { query: { project: 'WORK' } });
-    assert.deepEqual(report.body.people, { Ada: 90, Bob: 30 });
-    assert.equal(report.body.issues[0].title, 'Design the thing');
-    assert.equal((await call('/report', 'GET', ada, { query: { project: 'work' } })).status, 400);
+    assert.equal(sheet.body.total, 150);
+    assert.ok(sheet.body.entries.some((e) => e.title === 'Design the thing'));
+    const page = { context: { workspace: board, can: admin } };
+    assert.equal((await call('/report', 'GET', ada, { context: { workspace: board, can: { write: true, admin: false } } })).status, 403);
+    const report = await call('/report', 'GET', ada, page);
+    assert.equal(report.body.people.Bob, 35);
+    assert.equal(report.body.total, report.body.issues.reduce((n, i) => n + i.minutes, 0));
+    const other = { context: { workspace: { id: randomUUID(), key: 'WORK' }, can: admin } };
+    assert.equal((await call('/report', 'GET', ada, other)).body.total, 0, 'another board with the same key');
+  });
+});
+
+describe('taking over what Saman held', () => {
+  it('adds every booking once and keeps the estimates', () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), 'tt-import-')));
+    const row = { id: randomUUID(), issue: 'WORK-9', issueId: randomUUID(), workspaceId: board.id, title: 'Old', minutes: 45, note: '', date: '2026-01-02', userId: null, userName: null, createdAt: '2026-01-02T10:00:00Z' };
+    const dump = { entries: [row], estimates: [{ issueId: row.issueId, original: 60, remaining: 15 }] };
+    assert.deepEqual(importSaman(store, dump), { added: 1, skipped: 0 });
+    assert.deepEqual(importSaman(store, dump), { added: 0, skipped: 1 });
+    assert.equal(store.data.entries[0].user.name, 'Deleted user');
+    assert.deepEqual(store.estimate(row.issueId), { original: 60, remaining: 15 });
+    rmSync(store.dir, { recursive: true, force: true });
   });
 });
 
@@ -111,21 +167,21 @@ describe('the import endpoint', () => {
   const sigOf = (b) => createHmac('sha256', importSecret).update(b).digest('hex');
 
   it('takes a booking from a sender that signed it', async () => {
-    const b = JSON.stringify({ issue: 'WORK-3', user: 'Carol', minutes: 45, note: 'imported' });
+    const b = JSON.stringify({ issue: 'WORK-77', user: 'Carol', minutes: 45, note: 'imported' });
     assert.equal((await hook(b, sigOf(b))).status, 200);
-    const r = await call('/entries', 'GET', ada, { query: { issue: 'WORK-3' } });
+    const r = await call('/entries', 'GET', ada, at(issue(77)));
     assert.equal(r.body.entries[0].user.name, 'Carol');
   });
 
   it('refuses a missing or wrong signature, however well it came through saman', async () => {
-    const b = JSON.stringify({ issue: 'WORK-3', user: 'Mallory', minutes: 45 });
+    const b = JSON.stringify({ issue: 'WORK-77', user: 'Mallory', minutes: 45 });
     assert.equal((await hook(b)).status, 401);
     assert.equal((await hook(b, sigOf(b + ' '))).status, 401);
-    assert.equal((await call('/entries', 'GET', ada, { query: { issue: 'WORK-3' } })).body.entries.length, 1);
+    assert.equal((await call('/entries', 'GET', ada, at(issue(77)))).body.entries.length, 1);
   });
 
   it('refuses everything when no secret is set', () => {
-    const b = '{"issue":"WORK-3","user":"X","minutes":5}';
+    const b = '{"issue":"WORK-77","user":"X","minutes":5}';
     const sig = createHmac('sha256', '').update(b).digest('hex');
     assert.equal(verifyImport(undefined, sig, b), false);
     assert.equal(verifyImport('', sig, b), false);
