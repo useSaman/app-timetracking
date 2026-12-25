@@ -9,9 +9,9 @@ import { createRequire } from 'node:module';
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
-/** Where the schemas of work-extension-sdk are. Override with WORK_EXT_SCHEMAS (CI checks the SDK out). */
+/** Where the schemas of extension-sdk are. Override with SAMAN_EXT_SCHEMAS (CI checks the SDK out). */
 export const schemaDir = resolve(
-  process.env.WORK_EXT_SCHEMAS ?? join(root, '..', 'work-extension-sdk', 'schemas'),
+  process.env.SAMAN_EXT_SCHEMAS ?? join(root, '..', 'extension-sdk', 'schemas'),
 );
 
 export function readJson(path) {
@@ -25,7 +25,7 @@ export function validator(name) {
   (addFormats.default ?? addFormats)(ajv);
   const file = join(schemaDir, `${name}.schema.json`);
   if (!existsSync(file)) {
-    throw new Error(`Schema not found: ${file}. Check out work-extension-sdk next to this repository or set WORK_EXT_SCHEMAS.`);
+    throw new Error(`Schema not found: ${file}. Check out extension-sdk next to this repository or set SAMAN_EXT_SCHEMAS.`);
   }
   const validate = ajv.compile(readJson(file));
   return (data, what) => {
@@ -38,7 +38,7 @@ export function validator(name) {
 
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
-/** The bytes that are signed; see work-extension-sdk docs/signing.md. */
+/** The bytes that are signed; see extension-sdk docs/signing.md. */
 export const statement = (id, version, hash) =>
   Buffer.from(`work-ext-v1\n${id}\n${version}\n${hash}\n`, 'utf8');
 

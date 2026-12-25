@@ -1,5 +1,5 @@
 {
-  "$schema": "https://eversit.github.io/work-extension-sdk/schemas/manifest.schema.json",
+  "$schema": "https://usesaman.github.io/extension-sdk/schemas/manifest.schema.json",
   "schemaVersion": 1,
   "id": "com.eversit.timetracking",
   "name": "Time tracking",
@@ -12,7 +12,7 @@
   "license": "MIT",
   "icon": "icon.svg",
   "categories": ["time-tracking", "reporting"],
-  "compatibility": { "work": ">=0.1.0" },
+  "compatibility": { "saman": ">=0.1.0" },
   "runtime": {
     "type": "http",
     "http": {

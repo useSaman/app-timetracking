@@ -1,4 +1,4 @@
-// What the app keeps: time entries, the issues it heard of, and the secret work gave it.
+// What the app keeps: time entries, the issues it heard of, and the secret saman gave it.
 // A JSON file in DATA_DIR, written atomically. Fine for a small team; swap it for a database if you grow.
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

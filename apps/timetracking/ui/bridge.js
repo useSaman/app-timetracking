@@ -27,7 +27,7 @@ export function connect({ win = globalThis, timeoutMs = CONNECT_TIMEOUT_MS } = {
     function onHello(event) {
       const m = event.data;
       // Only the page's parent may open the channel, and only with a port.
-      if (event.source !== win.parent || !m || m.work !== 'hello' || !event.ports?.[0]) return;
+      if (event.source !== win.parent || !m || m.saman !== 'hello' || !event.ports?.[0]) return;
       if (m.protocol !== PROTOCOL) {
         clearTimeout(timer);
         win.removeEventListener('message', onHello);
@@ -40,7 +40,7 @@ export function connect({ win = globalThis, timeoutMs = CONNECT_TIMEOUT_MS } = {
     }
 
     win.addEventListener('message', onHello);
-    win.parent.postMessage({ work: 'load' }, '*');
+    win.parent.postMessage({ saman: 'load' }, '*');
   });
 }
 
@@ -114,7 +114,7 @@ export class Bridge {
     delete: (key, scope, ifVersion) => this.call('storage.delete', { key, scope, ifVersion }),
     list: (scope, opts = {}) => this.call('storage.list', { scope, ...opts }),
   };
-  /** Calls work's REST API as the acting person, within the app's scopes. */
+  /** Calls saman's REST API as the acting person, within the app's scopes. */
   api = (method, path, { query, body } = {}) => this.call('api.request', { method, path, query, body });
   /** Calls the app's own back end (HTTP or WASM). */
   app = (method, path, { query, body } = {}) => this.call('app.call', { method, path, query, body });

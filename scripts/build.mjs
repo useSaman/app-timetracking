@@ -1,6 +1,6 @@
 // Packs every app in apps/, signs new releases and rewrites repository.json.
 //
-//   WORK_EXT_SIGNING_KEY="$(cat my-key.pem)" npm run build
+//   SAMAN_EXT_SIGNING_KEY="$(cat my-key.pem)" npm run build
 //
 // A (id, version) that is already in repository.json is never rebuilt: releases are immutable.
 // To ship a change, raise "version" in the app's manifest.json.
@@ -10,10 +10,10 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSy
 import { join } from 'node:path';
 import { rawPublicKey, readJson, root, sha256, statement, validator } from './lib.mjs';
 
-const pem = process.env.WORK_EXT_SIGNING_KEY
-  ?? (process.env.WORK_EXT_SIGNING_KEY_FILE && readFileSync(process.env.WORK_EXT_SIGNING_KEY_FILE, 'utf8'));
+const pem = process.env.SAMAN_EXT_SIGNING_KEY
+  ?? (process.env.SAMAN_EXT_SIGNING_KEY_FILE && readFileSync(process.env.SAMAN_EXT_SIGNING_KEY_FILE, 'utf8'));
 if (!pem) {
-  console.error('Set WORK_EXT_SIGNING_KEY (PEM text) or WORK_EXT_SIGNING_KEY_FILE (path). Never commit the key.');
+  console.error('Set SAMAN_EXT_SIGNING_KEY (PEM text) or SAMAN_EXT_SIGNING_KEY_FILE (path). Never commit the key.');
   process.exit(1);
 }
 const privateKey = createPrivateKey(pem);
@@ -46,7 +46,7 @@ for (const dir of readdirSync(join(root, 'apps')).sort()) {
   const releases = [...entry.releases];
 
   if (!releases.some((r) => r.version === manifest.version)) {
-    const file = `${manifest.id}-${manifest.version}.workext`;
+    const file = `${manifest.id}-${manifest.version}.samanext`;
     const out = join(root, 'releases', file);
     // COPYFILE_DISABLE keeps macOS from adding ._ files to the archive.
     execFileSync('tar', ['-czf', out, '-C', appDir, '--exclude', '.DS_Store', '.'], {
@@ -63,7 +63,7 @@ for (const dir of readdirSync(join(root, 'apps')).sort()) {
       size: bytes.length,
       signature: { keyId: key.id, value: signature },
       published: new Date().toISOString(),
-      compatibility: manifest.compatibility.work,
+      compatibility: manifest.compatibility.saman,
       scopes: (manifest.scopes ?? []).map((s) => s.scope),
     });
     changed = true;
@@ -82,7 +82,7 @@ for (const dir of readdirSync(join(root, 'apps')).sort()) {
 }
 
 const index = {
-  $schema: 'https://eversit.github.io/work-extension-sdk/schemas/repository.schema.json',
+  $schema: 'https://usesaman.github.io/extension-sdk/schemas/repository.schema.json',
   schemaVersion: 1,
   id: config.id,
   name: config.name,

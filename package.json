@@ -1,9 +1,9 @@
 {
-  "name": "work-app-timetracking",
+  "name": "app-timetracking",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Time tracking for work: an app with its own server (HTTP runtime), pages, events and an import endpoint.",
+  "description": "Time tracking for saman: an app with its own server (HTTP runtime), pages, events and an import endpoint.",
   "license": "MIT",
   "engines": { "node": ">=20" },
   "scripts": {

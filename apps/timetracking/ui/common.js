@@ -1,5 +1,5 @@
-// Shared by the pages. bridge.js is copied from work-extension-sdk/bridge/bridge.js.
-// Values from the server and from work are data, never markup: only textContent is used.
+// Shared by the pages. bridge.js is copied from extension-sdk/bridge/bridge.js.
+// Values from the server and from saman are data, never markup: only textContent is used.
 import { connect } from './bridge.js';
 
 export async function start(onContext) {

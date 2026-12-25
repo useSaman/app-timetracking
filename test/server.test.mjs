@@ -16,13 +16,13 @@ const bob = { id: randomUUID(), displayName: 'Bob' };
 
 let dir, base, server;
 
-/** A request as work makes it: signed POST. */
+/** A request as saman makes it: signed POST. */
 async function work(path, body, { as = secret, install = installation, event } = {}) {
   const raw = JSON.stringify(body);
   const ts = Math.floor(Date.now() / 1000);
   const res = await fetch(base + path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-work-install': install, 'x-work-timestamp': String(ts), 'x-work-signature': sign(as, ts, raw), ...(event ? { 'x-work-event': event } : {}) },
+    headers: { 'content-type': 'application/json', 'x-saman-install': install, 'x-saman-timestamp': String(ts), 'x-saman-signature': sign(as, ts, raw), ...(event ? { 'x-saman-event': event } : {}) },
     body: raw,
   });
   return { status: res.status, body: await res.json() };
@@ -38,12 +38,12 @@ before(async () => {
 after(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
 
 describe('connecting', () => {
-  it('refuses everything before work has handed over the secret', async () => {
+  it('refuses everything before saman has handed over the secret', async () => {
     assert.equal((await call('/sheet', 'GET', ada)).status, 401);
   });
 
   it('takes the secret from a call signed with it, and only that', async () => {
-    const body = { event: 'installed', installation, secret, workUrl: 'https://work.example' };
+    const body = { event: 'installed', installation, secret, workUrl: 'https://saman.example' };
     assert.equal((await work('/work/installed', body, { as: randomBytes(32).toString('hex') })).status, 401);
     assert.equal((await work('/work/installed', { ...body, secret: 'short' })).status, 400);
     assert.equal((await work('/work/installed', body)).status, 200);
@@ -63,7 +63,7 @@ describe('connecting', () => {
     assert.equal((await work('/ui/sheet', { event: 'call', method: 'GET', user: ada }, { install: randomUUID() })).status, 401);
     const raw = '{"event":"call","method":"GET","user":{"id":"x"}}';
     const old = Math.floor(Date.now() / 1000) - 3600;
-    const res = await fetch(`${base}/ui/sheet`, { method: 'POST', headers: { 'x-work-install': installation, 'x-work-timestamp': String(old), 'x-work-signature': sign(secret, old, raw) }, body: raw });
+    const res = await fetch(`${base}/ui/sheet`, { method: 'POST', headers: { 'x-saman-install': installation, 'x-saman-timestamp': String(old), 'x-saman-signature': sign(secret, old, raw) }, body: raw });
     assert.equal(res.status, 401);
     assert.equal((await fetch(`${base}/ui/sheet`)).status, 405);
   });
@@ -117,7 +117,7 @@ describe('the import endpoint', () => {
     assert.equal(r.body.entries[0].user.name, 'Carol');
   });
 
-  it('refuses a missing or wrong signature, however well it came through work', async () => {
+  it('refuses a missing or wrong signature, however well it came through saman', async () => {
     const b = JSON.stringify({ issue: 'WORK-3', user: 'Mallory', minutes: 45 });
     assert.equal((await hook(b)).status, 401);
     assert.equal((await hook(b, sigOf(b + ' '))).status, 401);

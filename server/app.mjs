@@ -1,6 +1,6 @@
-// The server of the time tracking app. work calls it; nobody else may (every request is signed).
+// The server of the time tracking app. saman calls it; nobody else may (every request is signed).
 //
-//   /work/installed   work hands over the signing secret (once, when an administrator connects the app)
+//   /work/installed   saman hands over the signing secret (once, when an administrator connects the app)
 //   /work/events      issue events, kept so reports can show titles
 //   /ui/*             what the pages ask through bridge.app(...): entries, the timesheet, the report
 //   /hooks/import     an outside service posts time entries (signed with IMPORT_SECRET)
@@ -48,10 +48,10 @@ export function checkEntry(b) {
 
 const total = (list) => list.reduce((n, e) => n + e.minutes, 0);
 
-export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, workUrl = process.env.WORK_URL } = {}) {
+export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, workUrl = process.env.SAMAN_URL } = {}) {
   const store = new Store(dataDir);
 
-  // ---- what work asks --------------------------------------------------------------------------------
+  // ---- what saman asks --------------------------------------------------------------------------------
 
   function installed(headers, raw) {
     let body;
@@ -63,9 +63,9 @@ export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, w
     if (typeof body.secret !== 'string' || body.secret.length < 32 || typeof body.installation !== 'string') {
       return [400, { error: 'invalid installed call' }];
     }
-    if (workUrl && body.workUrl !== workUrl) return [403, { error: 'this is not the work instance this server serves' }];
+    if (workUrl && body.workUrl !== workUrl) return [403, { error: 'this is not the saman instance this server serves' }];
     const have = store.install;
-    // The call is signed with the secret it carries. The first one is trusted (set WORK_URL to limit it to
+    // The call is signed with the secret it carries. The first one is trusted (set SAMAN_URL to limit it to
     // your instance); after that only the same installation, or a call signed with the secret we hold.
     if (!verifyWork(body.secret, headers, raw)) return [401, { error: 'bad signature' }];
     if (have && have.installation !== body.installation && !verifyWork(have.secret, headers, raw)) {
@@ -80,7 +80,7 @@ export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, w
     return [200, { ok: true }];
   }
 
-  /** What the pages ask: `env` is `{method, query, body, user}` as work signed it. */
+  /** What the pages ask: `env` is `{method, query, body, user}` as saman signed it. */
   function ui(path, env) {
     const { method, query = {}, body, user } = env;
     if (!user?.id) return [400, { error: 'no user' }];
@@ -146,8 +146,8 @@ export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, w
       const url = new URL(req.url, 'http://x');
       const install = store.install;
       if (url.pathname === '/work/installed') return json(res, ...installed(req.headers, text));
-      // Everything else must be signed by work, for the installation we were connected to.
-      if (!install || req.headers['x-work-install'] !== install.installation || !verifyWork(install.secret, req.headers, text)) {
+      // Everything else must be signed by saman, for the installation we were connected to.
+      if (!install || req.headers['x-saman-install'] !== install.installation || !verifyWork(install.secret, req.headers, text)) {
         return json(res, 401, { error: 'bad signature' });
       }
       let env;
