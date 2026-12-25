@@ -73,7 +73,7 @@ describe('connecting', () => {
 
 const board = { id: randomUUID(), key: 'WORK' };
 const issue = (n, id = randomUUID()) => ({ id, key: `WORK-${n}` });
-const at = (i, can = { write: true, admin: false }) => ({ context: { issue: i, project: board, can } });
+const at = (i, can = { write: true, admin: false }) => ({ context: { issue: i, workspace: board, can } });
 const one = issue(1);
 const two = issue(2);
 const admin = { write: true, admin: true };
@@ -139,12 +139,12 @@ describe('time entries', () => {
     const sheet = await call('/sheet', 'GET', ada);
     assert.equal(sheet.body.total, 150);
     assert.ok(sheet.body.entries.some((e) => e.title === 'Design the thing'));
-    const page = { context: { project: board, can: admin } };
-    assert.equal((await call('/report', 'GET', ada, { context: { project: board, can: { write: true, admin: false } } })).status, 403);
+    const page = { context: { workspace: board, can: admin } };
+    assert.equal((await call('/report', 'GET', ada, { context: { workspace: board, can: { write: true, admin: false } } })).status, 403);
     const report = await call('/report', 'GET', ada, page);
     assert.equal(report.body.people.Bob, 35);
     assert.equal(report.body.total, report.body.issues.reduce((n, i) => n + i.minutes, 0));
-    const other = { context: { project: { id: randomUUID(), key: 'WORK' }, can: admin } };
+    const other = { context: { workspace: { id: randomUUID(), key: 'WORK' }, can: admin } };
     assert.equal((await call('/report', 'GET', ada, other)).body.total, 0, 'another board with the same key');
   });
 });

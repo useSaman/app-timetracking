@@ -102,10 +102,10 @@ export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, w
       return [200, { entries: entries.map((e) => ({ ...e, title: store.data.issues[e.issue]?.title ?? null })), total: total(entries) }];
     }
     // Everything else is about an issue or a board, and saman has to have said which (0.6.0 or newer).
-    const { issue, project, can } = context ?? {};
+    const { issue, workspace, can } = context ?? {};
     if (path === '/report' && method === 'GET') {
-      if (!project || !can?.admin) return [403, { error: 'the report is for administrators of the project' }];
-      const entries = store.entries((e) => (e.workspaceId ? e.workspaceId === project.id : e.issue.startsWith(`${project.key}-`)));
+      if (!workspace || !can?.admin) return [403, { error: 'the report is for administrators of the project' }];
+      const entries = store.entries((e) => (e.workspaceId ? e.workspaceId === workspace.id : e.issue.startsWith(`${workspace.key}-`)));
       const people = {};
       const issues = {};
       for (const e of entries) {
@@ -133,7 +133,7 @@ export function createApp({ dataDir, importSecret = process.env.IMPORT_SECRET, w
     if (path === '/entries' && method === 'POST') {
       const r = checkEntry(body);
       if (r.error) return [400, { error: r.error }];
-      const entry = store.add({ ...r.value, issue: issue.key, issueId: issue.id, workspaceId: project?.id, user });
+      const entry = store.add({ ...r.value, issue: issue.key, issueId: issue.id, workspaceId: workspace?.id, user });
       store.spend(issue.id, r.value.minutes, r.remaining);
       return [201, { entry, ...state() }];
     }
