@@ -46,16 +46,23 @@ DATA_DIR=./data PORT=8787 node server/index.mjs
 
 ## Install it
 
-1. Build and sign a repository. The signing key is yours and never goes into git (`*.pem` is ignored):
-   ```sh
-   openssl genpkey -algorithm ed25519 -out timetracking.pem
-   cp repository.config.example.json repository.config.json   # put the public key in (see the SDK docs, signing.md)
-   npm install && SAMAN_EXT_SIGNING_KEY_FILE=timetracking.pem npm run build && npm run verify
-   ```
-   The build needs the schemas of `extension-sdk` next to this folder (or `SAMAN_EXT_SCHEMAS`).
-2. Serve the folder (`repository.json` and `releases/`) over https and add its address under *Administration → Repositories*.
-3. *Administration → Apps*: install "Time tracking", approve the scopes, then *Settings*: enter the address of the server and
-   *Connect*. saman sends the signing secret once; from then on every call is signed with it.
+This repository is one of Saman's default app repositories: every installation lists it under
+*Administration → Repositories*, with the key already confirmed.
+
+1. *Administration → Apps*: install "Time tracking" and approve the scopes.
+2. Run the server (above), then under *Settings* enter its address and *Connect*. saman sends the signing secret once;
+   from then on every call is signed with it.
+
+## Publish a new version
+
+Raise `version` in `apps/time-tracking/manifest.json`, then build with the repository's signing key (it is never
+committed; the build needs the schemas of `extension-sdk` next to this folder, or `SAMAN_EXT_SCHEMAS`):
+
+```sh
+npm ci && SAMAN_EXT_SIGNING_KEY_FILE=path/to/key.pem npm run build && npm run verify
+```
+
+Commit `repository.json` and the new file in `releases/`. Saman reads them from `main`.
 
 ## How the server trusts saman
 

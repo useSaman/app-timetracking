@@ -1,0 +1,19 @@
+{
+  "id": "saman-apps",
+  "name": "Saman apps",
+  "description": "Apps by the Saman project.",
+  "homepage": "https://github.com/usesaman/app-timetracking",
+  "maintainer": {
+    "name": "Saman",
+    "contact": "https://github.com/usesaman/app-timetracking/security"
+  },
+  "keys": [
+    {
+      "id": "saman-1",
+      "alg": "ed25519",
+      "publicKey": "EMRZ8zWMWsDD1yv5jypMJrqrBUW/H8CIif9lpdUuZVw=",
+      "status": "active"
+    }
+  ],
+  "revoked": []
+}

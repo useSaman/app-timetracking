@@ -1,0 +1,58 @@
+{
+  "$schema": "https://usesaman.github.io/extension-sdk/schemas/repository.schema.json",
+  "schemaVersion": 1,
+  "id": "saman-apps",
+  "name": "Saman apps",
+  "description": "Apps by the Saman project.",
+  "homepage": "https://github.com/usesaman/app-timetracking",
+  "maintainer": {
+    "name": "Saman",
+    "contact": "https://github.com/usesaman/app-timetracking/security"
+  },
+  "updated": "2026-12-26T14:22:16.853Z",
+  "keys": [
+    {
+      "id": "saman-1",
+      "alg": "ed25519",
+      "publicKey": "EMRZ8zWMWsDD1yv5jypMJrqrBUW/H8CIif9lpdUuZVw=",
+      "status": "active"
+    }
+  ],
+  "extensions": [
+    {
+      "id": "com.eversit.timetracking",
+      "name": "Time tracking",
+      "summary": "Book time on issues, see your timesheet and a report per project. Runs on its own server.",
+      "icon": "apps/timetracking/icon.svg",
+      "categories": [
+        "time-tracking",
+        "reporting"
+      ],
+      "releases": [
+        {
+          "version": "0.2.0",
+          "channel": "stable",
+          "url": "releases/com.eversit.timetracking-0.2.0.samanext",
+          "sha256": "bb05867d4e2830eb889c33640d5cd3bceb43f4ce18a3010b0742015a5cfc4fbf",
+          "size": 6962,
+          "signature": {
+            "keyId": "saman-1",
+            "value": "Axawic3dh4Rm26Z8IjhdxMqKiEsQdN39OkoJdJMibQRbSPHV/8gOHsqNjPM5Ds0HH92Lyss7/jeH6nmCEQS8AA=="
+          },
+          "published": "2026-12-26T14:22:16.852Z",
+          "compatibility": ">=0.6.0",
+          "scopes": [
+            "ui:contribute",
+            "read:issue",
+            "read:project",
+            "read:comment",
+            "write:comment",
+            "events:receive",
+            "network:inbound"
+          ]
+        }
+      ]
+    }
+  ],
+  "revoked": []
+}
